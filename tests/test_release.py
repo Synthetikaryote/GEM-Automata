@@ -16,8 +16,14 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        self.marker_patch = patch.object(ci, 'MIGRATION_MARKER', self.root / 'migration.json')
+        self.queue_patch = patch.object(ci, 'EEVEE_QUEUE', self.root / 'queue.json')
+        self.marker_patch.start()
+        self.queue_patch.start()
 
     def tearDown(self):
+        self.queue_patch.stop()
+        self.marker_patch.stop()
         for file in self.root.rglob("*"):
             if file.is_file():
                 file.chmod(stat.S_IWRITE | stat.S_IREAD)
