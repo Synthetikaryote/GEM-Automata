@@ -18,6 +18,8 @@ import uuid
 REPOSITORY = "Synthetikaryote/GEM-Automata"
 CONTEXT = "local/gem-automata"
 PUBLIC_URL = "https://halo.tail34c017.ts.net:8443/gem-automata/emberline"
+MIGRATION_MARKER = Path("C:/Claude/config/eevee-preview-migration.json")
+EEVEE_QUEUE = Path("C:/Claude/automations/service_hub/gem-pending.json")
 
 
 def command(args, cwd=None, capture=False):
@@ -191,6 +193,15 @@ def publish(dev, automation, runtime, artifact, sha):
     proof = json.loads(receipt.read_text(encoding="utf-8"))
     if proof.get("manifest_sha256") != hashlib.sha256((artifact / ".release.json").read_bytes()).hexdigest():
         raise RuntimeError("Artifact differs from CI receipt")
+    if MIGRATION_MARKER.is_file():
+        command(["git", "-C", dev, "fetch", "origin", "main"])
+        if git(dev, "rev-parse", "origin/main") != sha:
+            raise RuntimeError("Main advanced during testing; next run will test and publish the new commit")
+        # Fixed-input, registered publisher validates the proof again. CI never
+        # starts a Halo worker or probes a sleeping preview after migration.
+        save_json(EEVEE_QUEUE, {"commit": sha})
+        print(f"EEVEE publication queued: {sha}; old browser URLs preserved", flush=True)
+        return
     if runtime.is_dir():
         try:
             verify(runtime, sha)

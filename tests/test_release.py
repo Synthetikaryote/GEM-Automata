@@ -16,8 +16,14 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        self.marker_patch = patch.object(ci, 'MIGRATION_MARKER', self.root / 'migration.json')
+        self.queue_patch = patch.object(ci, 'EEVEE_QUEUE', self.root / 'queue.json')
+        self.marker_patch.start()
+        self.queue_patch.start()
 
     def tearDown(self):
+        self.queue_patch.stop()
+        self.marker_patch.stop()
         for file in self.root.rglob("*"):
             if file.is_file():
                 file.chmod(stat.S_IWRITE | stat.S_IREAD)
@@ -98,6 +104,22 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Main advanced"):
                 ci.publish(dev, automation, runtime, artifact, "tested")
         self.assertFalse(runtime.exists())
+
+    def test_migrated_publication_queues_only_tested_main_without_waking_preview(self):
+        artifact = self.artifact(self.root / "artifact", "tested")
+        automation = self.root / "ci"
+        ci.save_json(automation / "passed/tested.json", {
+            "manifest_sha256": hashlib.sha256((artifact / ".release.json").read_bytes()).hexdigest()})
+        marker = self.root / "migrated.json"
+        marker.write_text("{}")
+        queue = self.root / "queue.json"
+        with patch.object(ci, "MIGRATION_MARKER", marker), patch.object(ci, "EEVEE_QUEUE", queue), \
+             patch.object(ci, "command"), patch.object(ci, "git", return_value="tested"), \
+             patch.object(ci, "ensure_server") as start, patch.object(ci, "health") as probe:
+            ci.publish(self.root / "dev", automation, self.root / "runtime/gem-automata", artifact, "tested")
+        self.assertEqual(json.loads(queue.read_text()), {"commit": "tested"})
+        start.assert_not_called()
+        probe.assert_not_called()
 
 
 if __name__ == "__main__":

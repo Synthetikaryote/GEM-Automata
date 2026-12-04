@@ -120,3 +120,16 @@ server using `ensure-server.ps1 -StopOnly -Deployment`. Preserve the current
 runtime by renaming it to a new `.gem-automata.failed-...` sibling, move the
 chosen verified backup to `gem-automata`, and run the watchdog. Revert main
 through Git before re-enabling CI or the current main will be republished.
+# Eevee service ownership (December 2026)
+
+When `C:/Claude/config/eevee-preview-migration.json` exists, tested main is
+queued for the registered `ClaudeEeveeGemPublisher`. This publisher verifies
+the exact CI artifact and main revision again, transfers an immutable release,
+and changes only Eevee's GEM service configuration. Active connections defer
+activation. An unchanged release does not wake the demand-started server.
+The five-minute local CI remains enabled; the Halo server watchdog stays
+disabled. Old public URLs and browser save keys remain unchanged.
+
+Install runner changes only from a clean checkout of merged `origin/main`
+using `scripts/install-tasks.ps1`. Do not restore the Halo server as a fallback.
+
